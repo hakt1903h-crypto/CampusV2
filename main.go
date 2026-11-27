@@ -5,19 +5,22 @@ import (
 	"html/template"
 	"log"
 	"net/http"
+	"strconv"
 	"time"
 )
 
 // Les données envoyées aux gabarits (champs en majuscule, comme dans le cours).
 type PageData struct {
-	Titre string
+	Titre   string
+	Code    int
+	Message string
 }
 
 var pages = map[string]*template.Template{}
 
 // Chaque page = le gabarit de base + son propre fichier.
 func chargerPages() {
-	for _, nom := range []string{"accueil"} {
+	for _, nom := range []string{"accueil", "erreur"} {
 		pages[nom] = template.Must(template.ParseFiles(
 			"templates/base.html",
 			"templates/"+nom+".html",
@@ -37,8 +40,21 @@ func afficher(w http.ResponseWriter, nom string, statut int, data PageData) {
 	buf.WriteTo(w)
 }
 
+// Page d'erreur réutilisable : 400, 404, 502...
+func pageErreur(w http.ResponseWriter, statut int, message string) {
+	afficher(w, "erreur", statut, PageData{
+		Titre:   "Erreur " + strconv.Itoa(statut),
+		Code:    statut,
+		Message: message,
+	})
+}
+
 func accueil(w http.ResponseWriter, r *http.Request) {
 	afficher(w, "accueil", http.StatusOK, PageData{Titre: "Accueil"})
+}
+
+func introuvable(w http.ResponseWriter, r *http.Request) {
+	pageErreur(w, http.StatusNotFound, "La page demandée n'existe pas.")
 }
 
 func main() {
@@ -47,6 +63,7 @@ func main() {
 	mux := http.NewServeMux()
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServer(http.Dir("static"))))
 	mux.HandleFunc("GET /{$}", accueil)
+	mux.HandleFunc("/", introuvable) // toute autre adresse : 404
 
 	srv := &http.Server{
 		Addr:              "localhost:8080",
